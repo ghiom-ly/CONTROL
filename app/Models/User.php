@@ -17,12 +17,12 @@ class User extends Authenticatable
 
     protected $fillable = [
         'name', 'username', 'email', 'phone', 'password', 'role_id', 'work_type', 'status',
-        'hired_at', 'must_change_password', 'created_by', 'updated_by',
+        'hired_at', 'must_change_password', 'created_by', 'updated_by', 'telegram_chat_id', 'telegram_link_code',
     ];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'telegram_link_code'];
 
-    protected $auditExclude = ['last_login_at', 'last_login_ip'];
+    protected $auditExclude = ['last_login_at', 'last_login_ip', 'telegram_link_code'];
 
     /** كاش الصلاحيات داخل الطلب الواحد */
     protected ?array $permissionCache = null;

@@ -92,6 +92,7 @@ class AlertEngine
         // إشعار واحد ملخص لكل تشغيل — لا سيل إشعارات
         if ($new) {
             Notification::send(self::recipients(), new AlertNotification($new));
+            \App\Support\Telegram::alerts($new);
         }
 
         return ['opened' => $opened, 'closed' => $closed];

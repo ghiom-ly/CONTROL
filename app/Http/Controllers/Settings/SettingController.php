@@ -18,7 +18,7 @@ class SettingController extends Controller
         $this->authorize('settings.manage');
 
         return view('settings.index', [
-            'groups' => SystemSetting::orderBy('id')->get()->groupBy('group'),
+            'groups' => SystemSetting::orderBy('id')->get()->groupBy('group')->toBase()->except(['telegram']),
             'alertRules' => AlertRule::orderBy('id')->get(),
             'waivers' => \App\Models\AttendanceWaiver::with('creator:id,name')->orderByDesc('from_date')->limit(50)->get(),
         ]);

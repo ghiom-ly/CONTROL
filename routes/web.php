@@ -212,6 +212,13 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::delete('/settings/attendance-waivers/{waiver}', [SettingController::class, 'destroyWaiver'])->whereNumber('waiver')->name('settings.waivers.destroy');
         Route::get('/settings/roles', [RoleController::class, 'index'])->name('settings.roles');
         Route::put('/settings/roles', [RoleController::class, 'update'])->name('settings.roles.update');
+        Route::get('/settings/telegram', [\App\Http\Controllers\Settings\TelegramController::class, 'index'])->name('settings.telegram');
+        Route::post('/settings/telegram/token', [\App\Http\Controllers\Settings\TelegramController::class, 'saveToken'])->name('settings.telegram.token');
+        Route::post('/settings/telegram/level', [\App\Http\Controllers\Settings\TelegramController::class, 'level'])->name('settings.telegram.level');
+        Route::post('/settings/telegram/link/{user}', [\App\Http\Controllers\Settings\TelegramController::class, 'link'])->whereNumber('user')->name('settings.telegram.link');
+        Route::post('/settings/telegram/unlink/{user}', [\App\Http\Controllers\Settings\TelegramController::class, 'unlink'])->whereNumber('user')->name('settings.telegram.unlink');
+        Route::post('/settings/telegram/sync', [\App\Http\Controllers\Settings\TelegramController::class, 'sync'])->name('settings.telegram.sync');
+        Route::post('/settings/telegram/test', [\App\Http\Controllers\Settings\TelegramController::class, 'test'])->name('settings.telegram.test');
         Route::get('/settings/branches', [\App\Http\Controllers\Settings\BranchController::class, 'index'])->name('settings.branches');
         Route::post('/settings/branches', [\App\Http\Controllers\Settings\BranchController::class, 'store'])->name('settings.branches.store');
         Route::put('/settings/branches/{branch}', [\App\Http\Controllers\Settings\BranchController::class, 'update'])->whereNumber('branch')->name('settings.branches.update');
