@@ -13,6 +13,7 @@ use App\Support\WhatsAppNumber;
 use App\Support\WhatsAppText;
 use App\Models\User;
 use App\Services\OpenCodesService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -32,14 +33,21 @@ class OpenCodesController extends Controller
             'user_id' => ['nullable', 'integer'],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
+            'branch_id' => ['nullable', 'regex:/^(none|\d+)$/'],
         ]);
         $tab = $filters['tab'] ?? 'customer';
         $viewer = $request->user();
 
         $shipments = $this->codes->query($tab, $filters, $viewer)
-            ->with(['store:id,name,code', 'lastFollowupUser:id,name'])
+            ->with(['store:id,name,code', 'lastFollowupUser:id,name', 'branch:id,name'])
             ->orderBy('store_id')->orderByDesc('last_followup_at')
             ->limit(2000)->get();
+
+        // ملخص الأكواد العالقة حسب الفرع (بنفس التصفية ما عدا الفرع)
+        $byBranch = $tab === 'courier'
+            ? $this->codes->query($tab, array_diff_key($filters, ['branch_id' => 1]), $viewer)
+                ->toBase()->selectRaw('branch_id, COUNT(*) as n')->groupBy('branch_id')->pluck('n', 'branch_id')
+            : collect();
 
         return view('open-codes.index', [
             'tab' => $tab,
@@ -50,6 +58,7 @@ class OpenCodesController extends Controller
             'users' => $viewer->hasPermission('reports.view_all') ? User::orderBy('name')->get(['id', 'name']) : collect(),
             'canMark' => $viewer->hasPermission('reports.review'),
             'branches' => $tab === 'courier' ? Branch::orderBy('name')->get(['id', 'name']) : collect(),
+            'byBranch' => $byBranch,
         ]);
     }
 
@@ -60,14 +69,17 @@ class OpenCodesController extends Controller
 
         $data = $request->validate([
             'branch_id' => ['required', 'integer', 'exists:branches,id'],
-            'shipment_ids' => ['required', 'array', 'min:1', 'max:2000'],
+            'by_branch' => ['nullable', 'boolean'],
+            'shipment_ids' => ['required_without:by_branch', 'array', 'min:1', 'max:2000'],
             'shipment_ids.*' => ['integer'],
         ], [], ['branch_id' => 'الفرع', 'shipment_ids' => 'الأكواد']);
         $branch = Branch::findOrFail($data['branch_id']);
+        $byBranch = $request->boolean('by_branch');
 
         // نفس صلاحية صفحة الأكواد: الموظف يرسل أكواده هو بس
         $shipments = $this->codes->query('courier', [], $request->user())
-            ->whereIn('id', $data['shipment_ids'])->with('store:id,name')
+            ->when($byBranch, fn ($q) => $q->where('branch_id', $branch->id), fn ($q) => $q->whereIn('id', $data['shipment_ids']))
+            ->with('store:id,name')
             ->orderBy('store_id')->get();
         abort_if($shipments->isEmpty(), 404);
 
@@ -103,6 +115,29 @@ class OpenCodesController extends Controller
             'hasPhone' => $phone !== null,
             'screens' => $screens,
         ]);
+    }
+
+    /** تحديد فرع شركة التوصيل للأكواد العالقة (يشوفه الموظف في صفحة الشحنة) — فارغ = مسح */
+    public function assignBranch(Request $request): RedirectResponse|JsonResponse
+    {
+        $this->authorize('shipments.view');
+
+        $data = $request->validate([
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+            'shipment_ids' => ['required', 'array', 'min:1', 'max:2000'],
+            'shipment_ids.*' => ['integer'],
+        ], ['shipment_ids.required' => 'حدد الأكواد أولاً.'], ['branch_id' => 'الفرع', 'shipment_ids' => 'الأكواد']);
+
+        // نفس نطاق صفحة الأكواد: اللي يقدر يشوفه بس
+        $n = $this->codes->query('courier', [], $request->user())
+            ->whereIn('id', $data['shipment_ids'])->update(['branch_id' => $data['branch_id'] ?? null]);
+
+        if ($request->expectsJson()) {
+            return response()->json(['updated' => $n]);
+        }
+        $name = isset($data['branch_id']) ? Branch::find($data['branch_id'])->name : null;
+
+        return back()->with('success', $name ? "تم تحديد {$name} لـ {$n} كود." : "تم مسح الفرع عن {$n} كود.");
     }
 
     public function mark(Request $request): RedirectResponse

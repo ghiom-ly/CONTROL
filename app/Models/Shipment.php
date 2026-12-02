@@ -17,7 +17,7 @@ class Shipment extends Model
     use Auditable, SoftDeletes;
 
     protected $fillable = [
-        'code', 'store_id', 'registered_at', 'first_report_id', 'last_followup_user_id', 'last_result',
+        'code', 'store_id', 'branch_id', 'registered_at', 'first_report_id', 'last_followup_user_id', 'last_result',
         'customer_status', 'courier_status', 'processing_status', 'followups_count', 'last_followup_at',
         'notes', 'created_by',
     ];
@@ -46,6 +46,11 @@ class Shipment extends Model
         $code = preg_replace('/\s+/u', '', $code);
 
         return $code === '' ? null : mb_strtoupper($code);
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function store(): BelongsTo

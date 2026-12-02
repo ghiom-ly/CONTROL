@@ -201,6 +201,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/open-codes', [OpenCodesController::class, 'index'])->name('open-codes.index');
         Route::post('/open-codes/mark', [OpenCodesController::class, 'mark'])->name('open-codes.mark');
         Route::get('/open-codes/branch-message', [OpenCodesController::class, 'branchMessage'])->name('open-codes.branch-message');
+        Route::post('/open-codes/branch', [OpenCodesController::class, 'assignBranch'])->name('open-codes.assign-branch');
 
         // ---- الإعدادات والصلاحيات
         Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');

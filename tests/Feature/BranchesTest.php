@@ -124,6 +124,63 @@ class BranchesTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_assign_branch_to_selected_codes_and_clear_it(): void
+    {
+        $b = $this->branch();
+        $this->courierCodes(['BR-A1-X', 'BR-A2-X', 'BR-A3-X']);
+        $ids = Shipment::whereIn('code', ['BR-A1-X', 'BR-A2-X'])->pluck('id')->all();
+
+        $this->actingAs($this->admin)->post('/open-codes/branch', ['shipment_ids' => $ids, 'branch_id' => $b->id])
+            ->assertRedirect()->assertSessionHas('success');
+        $this->assertSame($b->id, Shipment::where('code', 'BR-A1-X')->value('branch_id'));
+        $this->assertSame($b->id, Shipment::where('code', 'BR-A2-X')->value('branch_id'));
+        $this->assertNull(Shipment::where('code', 'BR-A3-X')->value('branch_id'));
+
+        // اختيار من السطر نفسه (بدون إعادة تحميل) + المسح
+        $one = Shipment::where('code', 'BR-A1-X')->value('id');
+        $this->postJson('/open-codes/branch', ['shipment_ids' => [$one], 'branch_id' => ''])->assertOk()->assertJson(['updated' => 1]);
+        $this->assertNull(Shipment::find($one)->branch_id);
+    }
+
+    public function test_employee_cannot_assign_branch(): void
+    {
+        $b = $this->branch();
+        $this->courierCodes(['BR-E1-X']);
+        $ids = Shipment::where('code', 'BR-E1-X')->pluck('id')->all();
+
+        $this->actingAs($this->emp)->post('/open-codes/branch', ['shipment_ids' => $ids, 'branch_id' => $b->id])->assertForbidden();
+        $this->assertNull(Shipment::where('code', 'BR-E1-X')->value('branch_id'));
+    }
+
+    public function test_courier_tab_groups_by_branch_and_filters(): void
+    {
+        $bg = $this->branch();
+        $ms = $this->branch(['name' => 'فرع مصراتة', 'couriers_manager_phone' => '0924444444']);
+        $this->courierCodes(['BR-BG-X', 'BR-MS-X', 'BR-NONE-X']);
+        Shipment::where('code', 'BR-BG-X')->update(['branch_id' => $bg->id]);
+        Shipment::where('code', 'BR-MS-X')->update(['branch_id' => $ms->id]);
+
+        $this->actingAs($this->admin);
+        $this->get('/open-codes?tab=courier')->assertOk()
+            ->assertSee('حسب الفرع')->assertSee('بدون فرع')
+            ->assertSee(e(route('open-codes.branch-message', ['branch_id' => $ms->id, 'by_branch' => 1])), false);
+
+        $this->get('/open-codes?tab=courier&branch_id='.$ms->id)->assertSee('BR-MS-X')->assertDontSee('BR-BG-X')->assertDontSee('BR-NONE-X');
+        $this->get('/open-codes?tab=courier&branch_id=none')->assertSee('BR-NONE-X')->assertDontSee('BR-MS-X');
+    }
+
+    public function test_branch_message_by_branch_sends_only_that_branch_codes(): void
+    {
+        $bg = $this->branch();
+        $ms = $this->branch(['name' => 'فرع مصراتة', 'couriers_manager_phone' => '0924444444']);
+        $this->courierCodes(['BR-BG-X', 'BR-MS-X']);
+        Shipment::where('code', 'BR-BG-X')->update(['branch_id' => $bg->id]);
+        Shipment::where('code', 'BR-MS-X')->update(['branch_id' => $ms->id]);
+
+        $this->actingAs($this->admin)->get('/open-codes/branch-message?'.http_build_query(['branch_id' => $ms->id, 'by_branch' => 1]))
+            ->assertOk()->assertSee('BR-MS-X')->assertDontSee('BR-BG-X')->assertSee('https://wa.me/218924444444?text=', false);
+    }
+
     public function test_branch_without_valid_phone_opens_whatsapp_without_number(): void
     {
         $b = $this->branch(['couriers_manager_phone' => null]);

@@ -22,10 +22,42 @@
                 </select>
             </div>
         @endif
+        @if($tab === 'courier' && $branches->isNotEmpty())
+            <div class="md:w-44">
+                <label class="label">الفرع</label>
+                <select name="branch_id" class="input"><option value="">الكل</option>
+                    <option value="none" @selected(($filters['branch_id'] ?? null) === 'none')>بدون فرع</option>
+                    @foreach($branches as $b)<option value="{{ $b->id }}" @selected(($filters['branch_id'] ?? null) == $b->id)>{{ $b->name }}</option>@endforeach
+                </select>
+            </div>
+        @endif
         <div><label class="label">من</label><input type="date" name="from" value="{{ $filters['from'] ?? '' }}" class="input"></div>
         <div><label class="label">إلى</label><input type="date" name="to" value="{{ $filters['to'] ?? '' }}" class="input"></div>
         <div class="flex gap-2"><button class="btn btn-primary">تصفية</button><a href="{{ route('open-codes.index', ['tab' => $tab]) }}" class="btn btn-light">مسح</a></div>
     </form>
+
+    @if($tab === 'courier' && $branches->isNotEmpty() && $byBranch->isNotEmpty())
+        <section class="card mb-5 p-4">
+            <h2 class="card-title mb-1">حسب الفرع</h2>
+            <p class="hint mb-3">افتح الكود من صفحة الشحنة، شوف فرعه، واختاره في خانة «الفرع» جنب الكود. بعدها ابعت أكواد كل فرع لمسؤول مناديبه دفعة وحدة.</p>
+            <div class="flex flex-wrap gap-2">
+                @foreach($branches as $b)
+                    @if($byBranch->has($b->id))
+                        <div class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2">
+                            <a href="{{ route('open-codes.index', array_merge($filters, ['tab' => 'courier', 'branch_id' => $b->id])) }}" class="font-bold text-navy-900 hover:underline">{{ $b->name }}</a>
+                            <span class="tabular-nums text-sm text-slate-500">{{ $byBranch[$b->id] }}</span>
+                            <a href="{{ route('open-codes.branch-message', ['branch_id' => $b->id, 'by_branch' => 1]) }}" class="btn btn-accent btn-sm"><x-icon name="phone" class="size-4"/> إرسال لمسؤول المناديب</a>
+                        </div>
+                    @endif
+                @endforeach
+                @if($byBranch->has('') || $byBranch->keys()->contains(null))
+                    <a href="{{ route('open-codes.index', array_merge($filters, ['tab' => 'courier', 'branch_id' => 'none'])) }}" class="flex items-center gap-2 rounded-xl border border-dashed border-amber-300 px-3 py-2 text-amber-800 hover:bg-amber-50">
+                        <span class="font-bold">بدون فرع</span><span class="tabular-nums text-sm">{{ $byBranch[''] ?? 0 }}</span>
+                    </a>
+                @endif
+            </div>
+        </section>
+    @endif
 
     @if($groups->isEmpty())
         <div class="card"><x-empty-state title="لا توجد أكواد مفتوحة" icon="check-circle"/></div>
@@ -52,13 +84,25 @@
                 <table class="table">
                     <thead><tr>
                         @if($canMark || $tab === 'courier')<th><input type="checkbox" x-model="all" class="size-4" aria-label="تحديد الكل"></th>@endif
-                        <th>الكود</th><th>الحالة</th><th>آخر متابعة</th><th>الموظف</th><th>عدد المتابعات</th>
+                        <th>الكود</th>@if($tab === 'courier' && $branches->isNotEmpty())<th>الفرع</th>@endif<th>الحالة</th><th>آخر متابعة</th><th>الموظف</th><th>عدد المتابعات</th>
                     </tr></thead>
                     <tbody>
                     @foreach($items as $s)
                         <tr>
                             @if($canMark || $tab === 'courier')<td><input type="checkbox" name="shipment_ids[]" value="{{ $s->id }}" :checked="all" class="size-4"></td>@endif
                             <td class="text-right font-bold"><x-code :code="$s->code"/></td>
+                            @if($tab === 'courier' && $branches->isNotEmpty())
+                                <td x-data="{ st: '' }">
+                                    <div class="flex items-center gap-1">
+                                        <select class="input !w-36 !py-1 text-sm" aria-label="فرع {{ $s->code }}"
+                                                x-on:change="st = '…'; fetch({{ \Illuminate\Support\Js::from(route('open-codes.assign-branch')) }}, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': {{ \Illuminate\Support\Js::from(csrf_token()) }} }, body: JSON.stringify({ shipment_ids: [{{ $s->id }}], branch_id: $event.target.value || null }) }).then(r => st = r.ok ? '✓' : '✗').catch(() => st = '✗')">
+                                            <option value="">—</option>
+                                            @foreach($branches as $b)<option value="{{ $b->id }}" @selected($s->branch_id === $b->id)>{{ $b->name }}</option>@endforeach
+                                        </select>
+                                        <span class="text-xs" :class="st === '✗' ? 'text-red-600' : 'text-emerald-600'" x-text="st"></span>
+                                    </div>
+                                </td>
+                            @endif
                             <td><x-badge :enum="$s->processing_status"/></td>
                             <td class="text-xs">{{ $s->last_followup_at?->format('Y/m/d H:i') ?? '—' }}</td>
                             <td>{{ $s->lastFollowupUser?->name ?? '—' }}</td>
@@ -73,7 +117,7 @@
                     @if($branches->isEmpty())
                         <span class="text-sm text-slate-500">لإرسال الأكواد لمسؤول المناديب سجّل الفروع أولاً@can('settings.manage') من <a href="{{ route('settings.branches') }}" class="underline">الإعدادات ← الفروع</a>@endcan.</span>
                     @else
-                        <select x-model="branch" class="input !w-56" aria-label="الفرع">
+                        <select x-model="branch" name="branch_id" class="input !w-56" aria-label="الفرع">
                             <option value="">اختر الفرع…</option>
                             @foreach($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach
                         </select>
@@ -85,7 +129,8 @@
                                     window.location = {{ \Illuminate\Support\Js::from(route('open-codes.branch-message')) }} + '?' + p">
                             <x-icon name="phone" class="size-4"/> إرسال لمسؤول المناديب
                         </button>
-                        <span class="text-xs text-slate-400">بدون تحديد = كل أكواد المتجر</span>
+                        <button type="submit" formaction="{{ route('open-codes.assign-branch') }}" class="btn btn-light btn-sm" :disabled="!branch">تحديد الفرع للأكواد المحددة</button>
+                        <span class="text-xs text-slate-400">الإرسال بدون تحديد = كل أكواد المتجر</span>
                     @endif
                 </div>
             @endif

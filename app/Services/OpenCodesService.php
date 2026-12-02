@@ -24,6 +24,7 @@ class OpenCodesService
             ->when(! $viewer->hasPermission('reports.view_all'), fn ($q) => $q->where('last_followup_user_id', $viewer->id))
             ->when($filters['store_id'] ?? null, fn ($q, $id) => $q->where('store_id', $id))
             ->when($filters['user_id'] ?? null, fn ($q, $id) => $q->where('last_followup_user_id', $id))
+            ->when($filters['branch_id'] ?? null, fn ($q, $b) => $b === 'none' ? $q->whereNull('branch_id') : $q->where('branch_id', (int) $b))
             ->when($filters['from'] ?? null, fn ($q, $d) => $q->whereDate('last_followup_at', '>=', $d))
             ->when($filters['to'] ?? null, fn ($q, $d) => $q->whereDate('last_followup_at', '<=', $d));
     }
