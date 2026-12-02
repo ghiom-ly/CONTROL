@@ -82,9 +82,9 @@ class StoreMessageSendTest extends TestCase
         $this->actingAs($this->admin)->get("/stores/{$this->store->id}/message?template_id={$t->id}")->assertSee('SEND-A1');
 
         $this->actingAs($this->admin)->post("/stores/{$this->store->id}/message", [
-            'template_id' => $t->id, 'body' => 'الأكواد: SEND-A1', 'codes' => ['SEND-A1'], 'mark_forwarded' => 1,
+            'template_id' => $t->id, 'body' => 'الأكواد: SEND-A1', 'codes' => ['SEND-A1'],
         ])->assertRedirect();
-        $this->assertSame('in_progress', $s->fresh()->processing_status->value);
+        $this->assertSame('resolved', $s->fresh()->processing_status->value); // تم الحل طول بعد الإرسال للمتجر
         $this->assertSame(['SEND-A1'], StoreMessage::sole()->meta['codes']);
     }
 

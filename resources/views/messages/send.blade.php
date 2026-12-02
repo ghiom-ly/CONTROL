@@ -53,7 +53,7 @@
             @foreach(['body', 'template_id', 'phone', 'issue_id'] as $f) @error($f)<p class="field-error">{{ $message }}</p>@enderror @endforeach
 
             @if($template->type === 'open_codes' && $codes)
-                <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="mark_forwarded" value="1" checked> بعد الإرسال: تعليم هذه الأكواد «تم التحويل للمتجر»</label>
+                <p class="hint">بعد الإرسال تتعلّم هذه الأكواد «تم الحل» وتختفي من الأكواد المفتوحة.</p>
             @endif
             <div class="flex flex-wrap gap-2">
                 <button class="btn btn-accent" @disabled(! $phone)><x-icon name="phone" class="size-4"/> إرسال عبر واتساب</button>

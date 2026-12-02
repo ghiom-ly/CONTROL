@@ -86,10 +86,11 @@ class StoreMessageController extends Controller
                 'type' => $template->type, 'body' => $data['body'], 'phone' => $phone, 'sent_by' => $request->user()->id,
                 'meta' => array_filter(['codes' => $data['codes'] ?? null, 'issue_id' => $issueId, 'period' => $data['period'] ?? null]),
             ]);
-            if ($template->type === 'open_codes' && $request->boolean('mark_forwarded') && ! empty($data['codes'])) {
+            // أكواد الزبون اللي ما ردّش: أول ما تنبعت للمتجر تتعلّم «تم الحل» طول
+            if ($template->type === 'open_codes' && ! empty($data['codes'])) {
                 $ids = Shipment::where('store_id', $store->id)->whereIn('code', $data['codes'])->pluck('id')->all();
                 if ($ids) {
-                    $openCodes->mark($ids, 'forwarded', 'أُرسلت للمتجر عبر واتساب', $request->user());
+                    $openCodes->mark($ids, 'resolved', 'أُرسلت للمتجر عبر واتساب', $request->user());
                 }
             }
         });

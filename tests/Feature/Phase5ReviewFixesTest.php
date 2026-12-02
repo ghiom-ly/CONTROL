@@ -37,7 +37,7 @@ class Phase5ReviewFixesTest extends TestCase
             'template_id' => MessageTemplate::where('type', 'open_codes')->value('id'), 'body' => 'x',
             'codes' => ['RF5-OPEN', 'RF5-DONE'], 'mark_forwarded' => 1,
         ])->assertRedirect();
-        $this->assertSame('in_progress', $open->fresh()->processing_status->value);
+        $this->assertSame('resolved', $open->fresh()->processing_status->value);
         $this->assertSame('resolved', $done->fresh()->processing_status->value);
         $this->assertSame(['RF5-OPEN'], StoreMessage::sole()->meta['codes']);
     }
