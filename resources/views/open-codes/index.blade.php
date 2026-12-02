@@ -84,7 +84,7 @@
                 <table class="table">
                     <thead><tr>
                         @if($canMark || $tab === 'courier')<th><input type="checkbox" x-model="all" class="size-4" aria-label="تحديد الكل"></th>@endif
-                        <th>الكود</th>@if($tab === 'courier' && $branches->isNotEmpty())<th>الفرع</th>@endif<th>الحالة</th><th>آخر متابعة</th><th>الموظف</th><th>عدد المتابعات</th>
+                        <th>الكود</th>@if($tab === 'courier' && $branches->isNotEmpty())<th>الفرع والمندوب</th>@endif<th>الحالة</th><th>آخر متابعة</th><th>الموظف</th><th>عدد المتابعات</th>
                     </tr></thead>
                     <tbody>
                     @foreach($items as $s)
@@ -92,14 +92,17 @@
                             @if($canMark || $tab === 'courier')<td><input type="checkbox" name="shipment_ids[]" value="{{ $s->id }}" :checked="all" class="size-4"></td>@endif
                             <td class="text-right font-bold"><x-code :code="$s->code"/></td>
                             @if($tab === 'courier' && $branches->isNotEmpty())
-                                <td x-data="{ st: '' }">
-                                    <div class="flex items-center gap-1">
-                                        <select class="input !w-36 !py-1 text-sm" aria-label="فرع {{ $s->code }}"
-                                                x-on:change="st = '…'; fetch({{ \Illuminate\Support\Js::from(route('open-codes.assign-branch')) }}, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': {{ \Illuminate\Support\Js::from(csrf_token()) }} }, body: JSON.stringify({ shipment_ids: [{{ $s->id }}], branch_id: $event.target.value || null }) }).then(r => st = r.ok ? '✓' : '✗').catch(() => st = '✗')">
-                                            <option value="">—</option>
+                                <td x-data="{ st: '', save(field, value) { st = '…'; fetch({{ \Illuminate\Support\Js::from(route('open-codes.assign-branch')) }}, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': {{ \Illuminate\Support\Js::from(csrf_token()) }} }, body: JSON.stringify({ shipment_ids: [{{ $s->id }}], [field]: value || null }) }).then(r => st = r.ok ? '✓' : (r.status === 422 ? 'رقم غلط' : '✗')).catch(() => st = '✗') } }">
+                                    <div class="flex flex-wrap items-center gap-1">
+                                        <select class="input !w-32 !py-1 text-sm" aria-label="فرع {{ $s->code }}" x-on:change="save('branch_id', $event.target.value)">
+                                            <option value="">الفرع…</option>
                                             @foreach($branches as $b)<option value="{{ $b->id }}" @selected($s->branch_id === $b->id)>{{ $b->name }}</option>@endforeach
                                         </select>
-                                        <span class="text-xs" :class="st === '✗' ? 'text-red-600' : 'text-emerald-600'" x-text="st"></span>
+                                        <input class="input !w-28 !py-1 text-sm" value="{{ $s->courier_name }}" placeholder="اسم المندوب" maxlength="100" aria-label="اسم مندوب {{ $s->code }}"
+                                               x-on:keydown.enter.prevent="$el.blur()" x-on:change="save('courier_name', $event.target.value)">
+                                        <input class="input ltr !w-28 !py-1 text-sm" value="{{ $s->courier_phone }}" placeholder="09xxxxxxxx" maxlength="30" inputmode="tel" aria-label="رقم مندوب {{ $s->code }}"
+                                               x-on:keydown.enter.prevent="$el.blur()" x-on:change="save('courier_phone', $event.target.value)">
+                                        <span class="text-xs" :class="st === '✓' || st === '…' ? 'text-emerald-600' : 'text-red-600'" x-text="st"></span>
                                     </div>
                                 </td>
                             @endif
@@ -129,8 +132,10 @@
                                     window.location = {{ \Illuminate\Support\Js::from(route('open-codes.branch-message')) }} + '?' + p">
                             <x-icon name="phone" class="size-4"/> إرسال لمسؤول المناديب
                         </button>
-                        <button type="submit" formaction="{{ route('open-codes.assign-branch') }}" class="btn btn-light btn-sm" :disabled="!branch">تحديد الفرع للأكواد المحددة</button>
-                        <span class="text-xs text-slate-400">الإرسال بدون تحديد = كل أكواد المتجر</span>
+                        <input name="courier_name" class="input !w-36" placeholder="اسم المندوب" maxlength="100" aria-label="اسم المندوب" x-on:keydown.enter.prevent>
+                        <input name="courier_phone" class="input ltr !w-36" placeholder="09xxxxxxxx" maxlength="30" inputmode="tel" aria-label="رقم المندوب" x-on:keydown.enter.prevent>
+                        <button type="submit" formaction="{{ route('open-codes.assign-branch') }}" class="btn btn-light btn-sm">حفظ للأكواد المحددة</button>
+                        <span class="text-xs text-slate-400">الإرسال بدون تحديد = كل أكواد المتجر. الحفظ: الخانات الفاضية ما تتغيرش.</span>
                     @endif
                 </div>
             @endif

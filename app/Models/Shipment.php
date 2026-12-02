@@ -17,7 +17,7 @@ class Shipment extends Model
     use Auditable, SoftDeletes;
 
     protected $fillable = [
-        'code', 'store_id', 'branch_id', 'registered_at', 'first_report_id', 'last_followup_user_id', 'last_result',
+        'code', 'store_id', 'branch_id', 'courier_name', 'courier_phone', 'registered_at', 'first_report_id', 'last_followup_user_id', 'last_result',
         'customer_status', 'courier_status', 'processing_status', 'followups_count', 'last_followup_at',
         'notes', 'created_by',
     ];

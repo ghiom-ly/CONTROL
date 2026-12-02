@@ -91,7 +91,8 @@ class OpenCodesController extends Controller
             $lines[] = '';
             $lines[] = '*'.$items->first()->store->name.'* ('.$items->count().')';
             foreach ($items as $s) {
-                $lines[] = $s->code;
+                $courier = trim($s->courier_name.' '.$s->courier_phone);
+                $lines[] = $s->code.($courier !== '' ? ' — المندوب: '.$courier : '');
             }
         }
         $lines[] = '';
@@ -124,20 +125,38 @@ class OpenCodesController extends Controller
 
         $data = $request->validate([
             'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+            'courier_name' => ['nullable', 'string', 'max:100'],
+            'courier_phone' => ['nullable', 'string', 'max:30', function ($attr, $value, $fail) {
+                if (WhatsAppNumber::normalize($value) === null) {
+                    $fail('رقم المندوب مش صحيح — اكتبه زي 0912345678.');
+                }
+            }],
             'shipment_ids' => ['required', 'array', 'min:1', 'max:2000'],
             'shipment_ids.*' => ['integer'],
-        ], ['shipment_ids.required' => 'حدد الأكواد أولاً.'], ['branch_id' => 'الفرع', 'shipment_ids' => 'الأكواد']);
+        ], ['shipment_ids.required' => 'حدد الأكواد أولاً.'], ['branch_id' => 'الفرع', 'courier_name' => 'اسم المندوب', 'shipment_ids' => 'الأكواد']);
+
+        // من السطر (JSON): الخانة المرسلة تتحفظ حتى لو فاضية (مسح). دفعة وحدة: الخانات الفاضية ما تتغيرش.
+        $json = $request->expectsJson();
+        $changes = [];
+        foreach (['branch_id', 'courier_name', 'courier_phone'] as $field) {
+            if ($request->exists($field) && ($json || filled($data[$field] ?? null))) {
+                $changes[$field] = filled($data[$field] ?? null) ? (is_string($data[$field]) ? trim($data[$field]) : $data[$field]) : null;
+            }
+        }
+        if (! $changes) {
+            return $json ? response()->json(['updated' => 0])
+                : back()->with('error', 'اختار الفرع أو اكتب اسم المندوب أو رقمه.');
+        }
 
         // نفس نطاق صفحة الأكواد: اللي يقدر يشوفه بس
         $n = $this->codes->query('courier', [], $request->user())
-            ->whereIn('id', $data['shipment_ids'])->update(['branch_id' => $data['branch_id'] ?? null]);
+            ->whereIn('id', $data['shipment_ids'])->update($changes);
 
-        if ($request->expectsJson()) {
+        if ($json) {
             return response()->json(['updated' => $n]);
         }
-        $name = isset($data['branch_id']) ? Branch::find($data['branch_id'])->name : null;
 
-        return back()->with('success', $name ? "تم تحديد {$name} لـ {$n} كود." : "تم مسح الفرع عن {$n} كود.");
+        return back()->with('success', "تم التحديث لـ {$n} كود.");
     }
 
     public function mark(Request $request): RedirectResponse

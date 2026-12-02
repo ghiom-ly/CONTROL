@@ -142,6 +142,35 @@ class BranchesTest extends TestCase
         $this->assertNull(Shipment::find($one)->branch_id);
     }
 
+    public function test_courier_name_and_phone_per_code_and_in_bulk(): void
+    {
+        $b = $this->branch();
+        $this->courierCodes(['BR-C1-X', 'BR-C2-X', 'BR-C3-X']);
+        $one = Shipment::where('code', 'BR-C1-X')->value('id');
+
+        $this->actingAs($this->admin);
+        // من السطر: كل خانة تتحفظ لحالها
+        $this->postJson('/open-codes/branch', ['shipment_ids' => [$one], 'courier_name' => 'مفتاح'])->assertOk();
+        $this->postJson('/open-codes/branch', ['shipment_ids' => [$one], 'courier_phone' => '0915555555'])->assertOk();
+        $s = Shipment::find($one);
+        $this->assertSame('مفتاح', $s->courier_name);
+        $this->assertSame('0915555555', $s->courier_phone);
+        $this->postJson('/open-codes/branch', ['shipment_ids' => [$one], 'courier_phone' => '12'])->assertUnprocessable();
+
+        // دفعة وحدة: الخانات الفاضية ما تمسحش اللي قبلها
+        $ids = Shipment::whereIn('code', ['BR-C2-X', 'BR-C3-X'])->pluck('id')->all();
+        $this->post('/open-codes/branch', ['shipment_ids' => $ids, 'branch_id' => $b->id, 'courier_name' => 'سالم', 'courier_phone' => ''])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(['سالم', 'سالم'], Shipment::whereIn('id', $ids)->pluck('courier_name')->all());
+        $this->post('/open-codes/branch', ['shipment_ids' => $ids, 'branch_id' => '', 'courier_name' => '', 'courier_phone' => '0926666666']);
+        $this->assertSame(['سالم', 'سالم'], Shipment::whereIn('id', $ids)->pluck('courier_name')->all());
+        $this->assertSame([$b->id, $b->id], Shipment::whereIn('id', $ids)->pluck('branch_id')->all());
+
+        $this->get('/open-codes?tab=courier')->assertSee('مفتاح')->assertSee('0915555555');
+        $this->get('/open-codes/branch-message?'.http_build_query(['branch_id' => $b->id, 'shipment_ids' => [$one]]))
+            ->assertSee('BR-C1-X — المندوب: مفتاح 0915555555');
+    }
+
     public function test_employee_cannot_assign_branch(): void
     {
         $b = $this->branch();
